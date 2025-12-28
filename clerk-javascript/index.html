@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>OUR TBDS - SECURE COMMAND CENTER</title>
+    <style>
+        :root {
+            --bg: #0b0e14;
+            --glass: rgba(255, 255, 255, 0.05);
+            --border: rgba(255, 255, 255, 0.1);
+            --accent: #00d4ff;
+            --alert: #ff4757;
+            --success: #2ed573;
+            --warning: #ffa502;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: radial-gradient(circle at center, #1a1f2c 0%, #0b0e14 100%);
+            color: white; min-height: 100vh; margin: 0;
+            display: flex; flex-direction: column; align-items: center; padding: 20px;
+        }
+
+        #auth-root { display: flex; justify-content: center; align-items: center; min-height: 80vh; }
+        #dashboard { display: none; width: 100%; max-width: 900px; }
+        
+        #alertOverlay {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: radial-gradient(circle, rgba(255, 71, 87, 0.2) 0%, transparent 70%);
+            display: none; pointer-events: none; z-index: -1;
+        }
+        .alert-active #alertOverlay { display: block; animation: pulse 1.5s infinite; }
+        @keyframes pulse { 0% { opacity: 0.3; } 50% { opacity: 1; } 100% { opacity: 0.3; } }
+
+        .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 20px; margin-top: 20px; }
+        
+        .card { background: var(--glass); backdrop-filter: blur(10px); border: 1px solid var(--border); border-radius: 20px; padding: 20px; text-align: center; transition: 0.3s; }
+        .status-bar { grid-column: 1 / -1; font-weight: bold; padding: 15px; border-radius: 10px; border: 1px solid var(--border); }
+        .alert-active #statusBox { background: var(--alert); box-shadow: 0 0 20px var(--alert); border-color: transparent; }
+
+        .advice-section { grid-column: 1 / -1; text-align: left; background: rgba(0, 212, 255, 0.05); border-left: 4px solid var(--accent); }
+        .advice-list { padding-left: 20px; }
+        .crit { color: var(--alert); font-weight: bold; }
+
+        .log-container { background: #000; font-family: 'Courier New', monospace; margin-top: 20px; border-radius: 15px; border: 1px solid var(--border); width: 100%; }
+        #eventLog { list-style: none; padding: 15px; font-size: 0.85rem; color: #0f0; max-height: 150px; overflow-y: auto; margin: 0; }
+
+        .gauge-container { position: relative; width: 140px; height: 140px; margin: 10px auto; }
+        .gauge-svg { transform: rotate(-90deg); width: 140px; height: 140px; }
+        .gauge-bg { fill: none; stroke: #222; stroke-width: 10; }
+        .gauge-cap { fill: none; stroke-width: 10; stroke-linecap: round; transition: 0.8s; }
+        .gauge-text { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); font-size: 1.5rem; font-weight: bold; }
+
+        .connect-btn { background: var(--accent); padding: 12px 25px; border-radius: 30px; font-weight: bold; color: #000; border: none; cursor: pointer; margin-bottom: 10px; }
+        .ctrl-btn { padding: 12px; border-radius: 10px; font-weight: bold; width: 45%; border: none; cursor: pointer; }
+        .btn-on { background: var(--success); color: black; } 
+        .btn-off { background: var(--alert); color: white; }
+        .download-btn { background: var(--accent); border: none; border-radius: 5px; padding: 5px 10px; cursor: pointer; font-weight: bold; color: #000; }
+    </style>
+</head>
+<body id="mainBody">
+    <div id="alertOverlay"></div>
+
+    <div id="auth-root">
+        <div id="sign-in"></div>
+    </div>
+
+    <div id="dashboard">
+        <div class="user-header" style="display: flex; justify-content: space-between; align-items: center; width: 100%; margin-bottom: 20px;">
+            <h2>COMMAND CENTER</h2>
+            <div id="user-button"></div>
+        </div>
+
+        <button id="btConnect" class="connect-btn">CONNECT HARDWARE</button>
+
+        <div class="grid">
+            <div class="card status-bar" id="statusBox">SYSTEM OFFLINE</div>
+
+            <div class="card advice-section">
+                <h3>💡 SYSTEM ADVICE</h3>
+                <ul class="advice-list" id="adviceList">
+                    <li>Connect hardware to begin monitoring.</li>
+                </ul>
+            </div>
+
+            <div class="card">
+                <span>TEMPERATURE (°C)</span>
+                <div class="gauge-container">
+                    <svg class="gauge-svg"><circle class="gauge-bg" cx="70" cy="70" r="60"></circle>
+                    <circle id="tCircle" class="gauge-cap" cx="70" cy="70" r="60" style="stroke:#ff7f50; stroke-dasharray: 377; stroke-dashoffset: 377;"></circle></svg>
+                    <div class="gauge-text" id="tVal">--</div>
+                </div>
+            </div>
+
+            <div class="card">
+                <span>HUMIDITY (%)</span>
+                <div class="gauge-container">
+                    <svg class="gauge-svg"><circle class="gauge-bg" cx="70" cy="70" r="60"></circle>
+                    <circle id="hCircle" class="gauge-cap" cx="70" cy="70" r="60" style="stroke:#00d4ff; stroke-dasharray: 377; stroke-dashoffset: 377;"></circle></svg>
+                    <div class="gauge-text" id="hVal">--</div>
+                </div>
+            </div>
+
+            <div class="card" id="motionCard">
+                <span>MOTION / IMPACT (m/s²)</span>
+                <div class="gauge-container">
+                    <svg class="gauge-svg"><circle class="gauge-bg" cx="70" cy="70" r="60"></circle>
+                    <circle id="mCircle" class="gauge-cap" cx="70" cy="70" r="60" style="stroke:#2ed573; stroke-dasharray: 377; stroke-dashoffset: 377;"></circle></svg>
+                    <div class="gauge-text" id="mVal">--</div>
+                </div>
+                <div id="motionStatus" style="font-weight:bold; color:var(--success);">SYSTEM STABLE</div>
+            </div>
+
+            <div class="card">
+                <span>UV INDEX</span>
+                <div class="gauge-container">
+                    <svg class="gauge-svg"><circle class="gauge-bg" cx="70" cy="70" r="60"></circle>
+                    <circle id="uCircle" class="gauge-cap" cx="70" cy="70" r="60" style="stroke:#ffa502; stroke-dasharray: 377; stroke-dashoffset: 377;"></circle></svg>
+                    <div class="gauge-text" id="uVal">--</div>
+                </div>
+            </div>
+
+            <div class="card">
+                <span>MANUAL OVERRIDE</span>
+                <div style="margin-top:20px; display:flex; justify-content: space-around;">
+                    <button class="ctrl-btn btn-on" id="btnLedOn">ALARM ON</button>
+                    <button class="ctrl-btn btn-off" id="btnLedOff">RESET</button>
+                </div>
+            </div>
+        </div>
+
+        <div class="log-container">
+            <div style="padding: 10px 15px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center;">
+                <span style="color: var(--accent); font-weight: bold;">📜 SYSTEM LOG</span>
+                <button id="btnDownload" class="download-btn">DOWNLOAD TXT</button>
+            </div>
+            <ul id="eventLog">
+                <li>[SYSTEM] Waiting for connection...</li>
+            </ul>
+        </div>
+    </div>
+
+    <script type="module">
+        import { Clerk } from "@clerk/clerk-js";
+
+        const clerkPubKey = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY;
+        const clerk = new Clerk(clerkPubKey);
+        let port;
+        let lastAlertState = false;
+
+        async function init() {
+            await clerk.load();
+            if (clerk.user) {
+                document.getElementById('auth-root').style.display = 'none';
+                document.getElementById('dashboard').style.display = 'block';
+                clerk.mountUserButton(document.getElementById('user-button'));
+                setupHardwareLogic();
+            } else {
+                clerk.mountSignIn(document.getElementById('sign-in'));
+            }
+        }
+
+        function setupHardwareLogic() {
+            const LIMITS = { temp: 30.0, hum: 85.0, uv: 45.0 };
+
+            document.getElementById('btConnect').onclick = async () => {
+                try {
+                    port = await navigator.serial.requestPort();
+                    await port.open({ baudRate: 9600 });
+                    document.getElementById('statusBox').innerText = "SYSTEM CONNECTED";
+                    addLogEntry("Hardware Connected Successfully", "info");
+                    readLoop();
+                } catch (err) { console.error(err); }
+            };
+
+            document.getElementById('btnLedOn').onclick = () => sendCmd('1');
+            document.getElementById('btnLedOff').onclick = () => sendCmd('0');
+            document.getElementById('btnDownload').onclick = () => downloadLogs();
+
+            async function readLoop() {
+                const decoder = new TextDecoderStream();
+                port.readable.pipeTo(decoder.writable);
+                const reader = decoder.readable.getReader();
+                let buffer = "";
+                while (true) {
+                    const { value, done } = await reader.read();
+                    if (done) break;
+                    buffer += value;
+                    let lines = buffer.split('\n');
+                    buffer = lines.pop();
+                    for (let line of lines) if (line.trim()) updateUI(line.trim());
+                }
+            }
+
+            function updateUI(data) {
+                let p = data.split(',');
+                if (p.length < 5) return;
+
+                let temp = parseFloat(p[0]).toFixed(1);
+                let hum = parseFloat(p[1]).toFixed(1);
+                let accel = parseFloat(p[2]).toFixed(1);
+                let statusText = p[3].trim();
+                let uv = parseFloat(p[4]).toFixed(1);
+
+                // Update Gauges
+                drawGauge('tVal', 'tCircle', temp, 50);
+                drawGauge('hVal', 'hCircle', hum, 100);
+                drawGauge('uVal', 'uCircle', uv, 11);
+                drawGauge('mVal', 'mCircle', accel, 30);
+
+                // Motion Logic & Log Triggering
+                const motionCard = document.getElementById('motionCard');
+                const motionStatus = document.getElementById('motionStatus');
+                
+                if (statusText === "ALERT!" && !lastAlertState) {
+                    addLogEntry(`CRITICAL IMPACT: ${accel} m/s² detected!`, 'alert');
+                    lastAlertState = true;
+                } else if (statusText === "SAFE" && lastAlertState) {
+                    addLogEntry("System normalized.", "info");
+                    lastAlertState = false;
+                }
+
+                if (statusText === "ALERT!" || accel > 20) {
+                    motionStatus.innerText = "⚠️ IMPACT DETECTED";
+                    motionStatus.style.color = "var(--alert)";
+                    motionCard.style.boxShadow = "0 0 15px var(--alert)";
+                } else if (statusText === "STATUS: DROPPING") {
+                    motionStatus.innerText = "📉 FREE FALL";
+                    motionStatus.style.color = "var(--warning)";
+                } else {
+                    motionStatus.innerText = "SYSTEM STABLE";
+                    motionStatus.style.color = "var(--success)";
+                    motionCard.style.boxShadow = "none";
+                }
+
+                // Global Advice
+                let advice = [];
+                if (temp > LIMITS.temp) advice.push(`<li><b class="crit">HIGH TEMP: ${temp}°C</b></li>`);
+                if (hum > LIMITS.hum) advice.push(`<li><b class="crit">HIGH HUMIDITY: ${hum}%</b></li>`);
+                if (statusText === "ALERT!") advice.push(`<li><b class="crit">MOTION CRASH ALERT</b></li>`);
+                if (statusText === "SENSOR_ERR") advice.push(`<li><b class="crit">MPU6050 DISCONNECTED</b></li>`);
+
+                const box = document.getElementById('statusBox');
+                if (advice.length > 0) {
+                    document.body.classList.add('alert-active');
+                    box.innerText = statusText === "ALERT!" ? "🚨 CRITICAL IMPACT 🚨" : "⚠️ SYSTEM WARNING";
+                    document.getElementById('adviceList').innerHTML = advice.join('');
+                } else {
+                    document.body.classList.remove('alert-active');
+                    box.innerText = "SYSTEM NORMAL";
+                    document.getElementById('adviceList').innerHTML = "<li>All sensors within safe parameters.</li>";
+                }
+            }
+        }
+
+        async function sendCmd(c) {
+            if (port && port.writable) {
+                const writer = port.writable.getWriter();
+                await writer.write(new TextEncoder().encode(c + "\n"));
+                writer.releaseLock();
+            }
+        }
+
+        function drawGauge(id, cId, val, max) {
+            const circle = document.getElementById(cId);
+            const circumference = 377;
+            const offset = circumference - (Math.min(val, max) / max) * circumference;
+            circle.style.strokeDashoffset = offset;
+            document.getElementById(id).innerText = val;
+        }
+
+        function addLogEntry(msg, type) {
+            const logList = document.getElementById('eventLog');
+            const li = document.createElement('li');
+            li.style.color = type === 'alert' ? '#ff4757' : '#0f0';
+            li.innerText = `[${new Date().toLocaleTimeString()}] ${msg}`;
+            logList.prepend(li);
+        }
+
+        function downloadLogs() {
+            const logs = document.getElementById('eventLog').innerText;
+            const blob = new Blob([logs], { type: 'text/plain' });
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(blob);
+            a.download = `system_log_${Date.now()}.txt`;
+            a.click();
+        }
+
+        init();
+    </script>
+</body>
+</html>
